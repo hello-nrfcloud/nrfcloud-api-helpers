@@ -88,8 +88,8 @@
     "@aws-sdk/client-dynamodb": ">=3.1111.0 <4",
     "@aws-sdk/client-ssm": ">=3.1111.0 <4",
     "@aws-sdk/util-dynamodb": ">=3.996.9 <4",
-    "@bifravst/aws-ssm-settings-helpers": ">=2.0.1 <3",
-    "@hello.nrfcloud.com/proto": "16.x",
+    "@bifravst/aws-ssm-settings-helpers": ">=2.0.3 <3",
+    "@hello.nrfcloud.com/proto": ">=16.0.4 <17",
     "@sinclair/typebox": "^0.34.52"
   }
 }
