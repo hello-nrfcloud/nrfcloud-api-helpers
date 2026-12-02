@@ -1,23 +1,23 @@
-import assert from 'node:assert'
+import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { getLocationHistory } from './getLocationHistory.ts'
+import { getLocationHistory } from './locationHistory.ts'
 import APIresponse from './test-data/location.json' with { type: 'json' }
+import { callOf, config, fakeFetch } from './testConfig.ts'
 
-await describe('getLocationHistory()', async () => {
-	await it('return the location history', async () => {
+void describe('getLocationHistory()', () => {
+	void it('return the location history', async () => {
+		const f = fakeFetch(() => Response.json(APIresponse))
 		const res = await getLocationHistory(
-			{
-				endpoint: new URL('https://example.com/'),
-				apiKey: 'some-key',
-			},
-			() =>
-				Promise.resolve({
-					ok: true,
-					json: async () => Promise.resolve(APIresponse),
-				}) as any,
+			{ ...config, endpoint: new URL('https://location.example.com/') },
+			f,
 		)({
 			deviceId: 'oob-355025930003742',
+			start: new Date('2024-06-04T00:00:00.000Z'),
 		})
+		assert.equal(
+			callOf(f).url,
+			'https://location.example.com/v1/organizations/some-org/projects/some-project/location/history?pageLimit=100&deviceId=oob-355025930003742&start=2024-06-04T00%3A00%3A00.000Z',
+		)
 		assert.equal('error' in res, false)
 		assert('result' in res)
 		assert.partialDeepStrictEqual(res.result, {

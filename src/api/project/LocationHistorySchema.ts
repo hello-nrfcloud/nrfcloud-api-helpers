@@ -1,7 +1,4 @@
 import { Type, type Static } from '@sinclair/typebox'
-import type { FetchError } from './FetchError.ts'
-import type { ValidationError } from './validatedFetch.ts'
-import { validatedFetch } from './validatedFetch.ts'
 
 export const LocationHistoryServiceType = {
 	ANCHOR: 'ANCHOR',
@@ -17,7 +14,7 @@ export const LocationHistoryServiceType = {
 export type LocationHistoryServiceType =
 	(typeof LocationHistoryServiceType)[keyof typeof LocationHistoryServiceType]
 
-const LocationHistoryType = Type.Object(
+export const LocationHistoryType = Type.Object(
 	{
 		items: Type.Array(
 			Type.Object({
@@ -88,63 +85,17 @@ const LocationHistoryType = Type.Object(
 				),
 			}),
 		),
-		total: Type.Number({ minimum: 0 }),
+		total: Type.Number({
+			minimum: 0,
+			description:
+				'Number of items in this page (not the total number of items). Use pageNextToken to fetch more.',
+		}),
 		pageNextToken: Type.Optional(Type.String({ minLength: 1 })),
 	},
 	{
 		title: 'Location History',
 		description:
-			'See https://api.nrfcloud.com/v1#tag/Location-History/operation/GetLocationHistory',
+			'See https://docs.memfault.com/docs/nrfcloud/location-services-transition',
 	},
 )
 export type LocationHistory = Static<typeof LocationHistoryType>
-
-export const getLocationHistory =
-	(
-		{
-			apiKey,
-			endpoint,
-		}: {
-			apiKey: string
-			endpoint: URL
-		},
-		fetchImplementation?: typeof fetch,
-	) =>
-	async ({
-		deviceId,
-		pageNextToken,
-		start,
-		end,
-	}: {
-		deviceId: string
-		pageNextToken?: string
-		start?: Date
-		end?: Date
-	}): Promise<
-		| { error: FetchError | ValidationError }
-		| { result: Static<typeof LocationHistoryType> }
-	> => {
-		const query = new URLSearchParams({
-			pageLimit: '100',
-			deviceId,
-		})
-		if (start !== undefined) query.set('start', start.toISOString())
-		if (end !== undefined) query.set('end', end.toISOString())
-		if (pageNextToken !== undefined) query.set('pageNextToken', pageNextToken)
-		const maybeHistory = await validatedFetch(
-			{
-				endpoint,
-				apiKey,
-			},
-			fetchImplementation,
-		)(
-			{
-				resource: 'location/history',
-				query,
-			},
-			LocationHistoryType,
-		)
-
-		if ('error' in maybeHistory) return maybeHistory
-		return maybeHistory
-	}

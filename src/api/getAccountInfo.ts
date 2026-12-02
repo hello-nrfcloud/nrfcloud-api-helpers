@@ -13,6 +13,13 @@ const AccountInfoType = Type.Object({
 })
 export type AccountInfo = Static<typeof AccountInfoType>
 
+/**
+ * Legacy nRF Cloud API (API key). Provides the MQTT endpoint and topic prefix
+ * of the account, used by the MQTT bridge. There is no replacement in the
+ * project-scoped API.
+ *
+ * @deprecated
+ */
 export const getAccountInfo = async (
 	{
 		apiKey,

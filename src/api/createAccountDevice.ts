@@ -1,14 +1,19 @@
 import { Type, type Static } from '@sinclair/typebox'
 import { validatedFetch } from './validatedFetch.ts'
 
-/**
- * @link https://api.nrfcloud.com/v1/#tag/Account-Devices/operation/CreateAccountDevice
- */
 const CertificateCredentials = Type.Object({
 	clientCert: Type.String(),
 	privateKey: Type.String(),
 })
 
+/**
+ * Legacy nRF Cloud API (API key). Used by the MQTT bridge, which connects to
+ * nRF Cloud as the account device. There is no replacement in the
+ * project-scoped API.
+ *
+ * @see https://api.nrfcloud.com/v1/#tag/Account-Devices/operation/CreateAccountDevice
+ * @deprecated
+ */
 export const createAccountDevice = async ({
 	apiKey,
 	endpoint,

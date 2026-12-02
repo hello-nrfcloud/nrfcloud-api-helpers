@@ -7,38 +7,62 @@ import {
 import { NRFCLOUD_ACCOUNT_SCOPE, nrfCloudAccount } from './scope.ts'
 
 export const defaultApiEndpoint = new URL('https://api.nrfcloud.com')
+export const defaultLocationApiEndpoint = new URL(
+	'https://api.location.nrfcloud.com',
+)
 export const defaultCoAPEndpoint = new URL('coaps://coap.nrfcloud.com')
 
 export type Settings = {
+	/**
+	 * @default https://api.nrfcloud.com
+	 */
 	apiEndpoint: URL
+	/**
+	 * Endpoint for the project-scoped location API
+	 *
+	 * @default https://api.location.nrfcloud.com
+	 */
+	locationApiEndpoint: URL
+	/**
+	 * Organization Auth Token (OAT) used for the project-scoped nRF Cloud API.
+	 *
+	 * @see https://docs.memfault.com/docs/platform/organization-auth-tokens
+	 */
+	organizationAuthToken: string
+	/**
+	 * Slug of the organization (Project Settings > General)
+	 */
+	organizationSlug: string
+	/**
+	 * Slug of the project (Project Settings > General)
+	 */
+	projectSlug: string
+	/**
+	 * Legacy nRF Cloud API key.
+	 *
+	 * Needed for the legacy FOTA endpoints (`/v1/firmwares`, `/v1/fota-jobs`)
+	 * which have no replacement in the project-scoped API.
+	 */
 	apiKey: string
-	accountDeviceClientCert: string
-	accountDevicePrivateKey: string
-	accountDeviceClientId: string
-	mqttEndpoint: string
-	mqttTopicPrefix: string
 	coapEndpoint: URL
 	coapPort: number
 }
 
-export const getSettings = ({
-	ssm,
-	stackName,
-	account,
-}: {
-	ssm: SSMClient
-	stackName: string
-	account: string
-}): (() => Promise<Settings>) => {
-	const settingsReader = getSSMSettings(ssm)({
-		stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(account),
-	})
-	return async (): Promise<Settings> => validateSettings(await settingsReader())
+export type ProjectAPISettings = Pick<
+	Settings,
+	| 'apiEndpoint'
+	| 'locationApiEndpoint'
+	| 'organizationAuthToken'
+	| 'organizationSlug'
+	| 'projectSlug'
+>
+
+export type LegacyAPISettings = {
+	apiEndpoint: URL
+	apiKey: string
 }
 
-export const getAPISettings = ({
+const reader = ({
 	ssm,
 	stackName,
 	account,
@@ -46,57 +70,52 @@ export const getAPISettings = ({
 	ssm: SSMClient
 	stackName: string
 	account: string
-}): (() => Promise<Pick<Settings, 'apiKey' | 'apiEndpoint'>>) => {
-	const settingsReader = getSSMSettings(ssm)({
+}) =>
+	getSSMSettings(ssm)({
 		stackName,
 		scope: NRFCLOUD_ACCOUNT_SCOPE,
 		context: nrfCloudAccount(account),
 	})
-	return async (): Promise<Pick<Settings, 'apiKey' | 'apiEndpoint'>> => {
-		const p = await settingsReader()
-		const { apiEndpoint, apiKey } = p
-		if (apiKey === undefined)
-			throw new Error(`No nRF Cloud API key configured!`)
 
+/**
+ * Returns the settings needed to use the project-scoped nRF Cloud API
+ * (`/v1/organizations/<org>/projects/<project>/...`) with an Organization Auth Token.
+ */
+export const getProjectAPISettings = (args: {
+	ssm: SSMClient
+	stackName: string
+	account: string
+}): (() => Promise<ProjectAPISettings>) => {
+	const settingsReader = reader(args)
+	return async (): Promise<ProjectAPISettings> =>
+		validateProjectAPISettings(await settingsReader())
+}
+
+/**
+ * Returns the settings needed to use the legacy nRF Cloud API with an API key.
+ *
+ * Only use this for the legacy FOTA endpoints.
+ *
+ * @deprecated
+ */
+export const getLegacyAPISettings = (args: {
+	ssm: SSMClient
+	stackName: string
+	account: string
+}): (() => Promise<LegacyAPISettings>) => {
+	const settingsReader = reader(args)
+	return async (): Promise<LegacyAPISettings> => {
+		const { apiEndpoint, apiKey } = await settingsReader()
+		if (apiKey === undefined)
+			throw new Error(`No legacy nRF Cloud API key configured!`)
 		return {
-			apiEndpoint:
-				apiEndpoint === undefined ? defaultApiEndpoint : new URL(apiEndpoint),
+			apiEndpoint: toURL(apiEndpoint, defaultApiEndpoint),
 			apiKey,
 		}
 	}
 }
 
-export const putSettings = ({
-	ssm,
-	stackName,
-	account,
-}: {
-	ssm: SSMClient
-	stackName: string
-	account: string
-}): ((settings: Partial<Settings>) => Promise<void>) => {
-	const settingsWriter = putSSMSettings(ssm)({
-		stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(account),
-	})
-	return async (settings): Promise<void> => {
-		await Promise.all(
-			Object.entries(settings).map(async ([k, v]) =>
-				settingsWriter({
-					property: k,
-					value: v.toString(),
-				}),
-			),
-		)
-	}
-}
-
-export const putSetting = ({
-	ssm,
-	stackName,
-	account,
-}: {
+export const putSetting = (args: {
 	ssm: SSMClient
 	stackName: string
 	account: string
@@ -104,11 +123,11 @@ export const putSetting = ({
 	property: keyof Settings,
 	value: string,
 	deleteBeforeUpdate: boolean,
-) => ReturnType<typeof settingsWriter>) => {
-	const settingsWriter = putSSMSettings(ssm)({
-		stackName,
+) => ReturnType<ReturnType<ReturnType<typeof putSSMSettings>>>) => {
+	const settingsWriter = putSSMSettings(args.ssm)({
+		stackName: args.stackName,
 		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(account),
+		context: nrfCloudAccount(args.account),
 	})
 	return async (property, value, deleteBeforeUpdate) =>
 		settingsWriter({
@@ -118,58 +137,112 @@ export const putSetting = ({
 		})
 }
 
-export const deleteSettings = ({
-	ssm,
-	stackName,
-	account,
-}: {
+export const deleteSettings = (args: {
 	ssm: SSMClient
 	stackName: string
 	account: string
-}): ((property: string) => ReturnType<typeof settingsDeleter>) => {
-	const settingsDeleter = deleteSSMSettings(ssm)({
-		stackName,
+}): ((
+	property: string,
+) => ReturnType<ReturnType<ReturnType<typeof deleteSSMSettings>>>) => {
+	const settingsDeleter = deleteSSMSettings(args.ssm)({
+		stackName: args.stackName,
 		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(account),
+		context: nrfCloudAccount(args.account),
 	})
 	return async (property) => settingsDeleter({ property })
 }
 
-export const validateSettings = (p: Record<string, string>): Settings => {
+const toURL = (value: string | undefined, defaultValue: URL): URL =>
+	value === undefined ? defaultValue : new URL(value)
+
+export const validateProjectAPISettings = (
+	p: Record<string, string>,
+): ProjectAPISettings => {
 	const {
 		apiEndpoint,
-		apiKey,
-		accountDeviceClientCert,
-		accountDevicePrivateKey,
-		mqttEndpoint,
-		accountDeviceClientId,
-		mqttTopicPrefix,
-		coapEndpoint,
-		coapPort,
+		locationApiEndpoint,
+		organizationAuthToken,
+		organizationSlug,
+		projectSlug,
 	} = p
-	if (apiKey === undefined) throw new Error(`No nRF Cloud API key configured!`)
-	if (accountDeviceClientCert === undefined)
-		throw new Error(`No nRF Cloud account device clientCert configured!`)
-	if (accountDevicePrivateKey === undefined)
-		throw new Error(`No nRF Cloud account device privateKey configured!`)
-	if (accountDeviceClientId === undefined)
-		throw new Error(`No nRF Cloud Account Device client ID configured!`)
-	if (mqttTopicPrefix === undefined)
-		throw new Error(`No nRF Cloud MQTT topic prefix configured!`)
-	if (mqttEndpoint === undefined)
-		throw new Error(`No nRF Cloud MQTT endpoint configured!`)
-
+	if (organizationAuthToken === undefined)
+		throw new Error(`No nRF Cloud organization auth token configured!`)
+	if (organizationSlug === undefined)
+		throw new Error(`No nRF Cloud organization slug configured!`)
+	if (projectSlug === undefined)
+		throw new Error(`No nRF Cloud project slug configured!`)
 	return {
-		apiEndpoint:
-			apiEndpoint === undefined ? defaultApiEndpoint : new URL(apiEndpoint),
-		apiKey,
-		mqttEndpoint,
-		accountDeviceClientCert,
-		accountDevicePrivateKey,
-		accountDeviceClientId,
-		mqttTopicPrefix,
-		coapEndpoint:
-			coapEndpoint === undefined ? defaultCoAPEndpoint : new URL(coapEndpoint),
-		coapPort: parseInt(coapPort ?? `5684`, 10),
+		apiEndpoint: toURL(apiEndpoint, defaultApiEndpoint),
+		locationApiEndpoint: toURL(locationApiEndpoint, defaultLocationApiEndpoint),
+		organizationAuthToken,
+		organizationSlug,
+		projectSlug,
+	}
+}
+
+/**
+ * Credentials of the nRF Cloud account device, used by the MQTT bridge.
+ *
+ * Legacy: the account device is created using the legacy API key
+ * (`createAccountDevice`).
+ *
+ * @deprecated
+ */
+export type AccountDeviceSettings = {
+	accountDeviceClientCert: string
+	accountDevicePrivateKey: string
+	accountDeviceClientId: string
+}
+
+/**
+ * @deprecated
+ */
+export const getAccountDeviceSettings = (args: {
+	ssm: SSMClient
+	stackName: string
+	account: string
+}): (() => Promise<AccountDeviceSettings>) => {
+	const settingsReader = reader(args)
+	return async (): Promise<AccountDeviceSettings> => {
+		const {
+			accountDeviceClientCert,
+			accountDevicePrivateKey,
+			accountDeviceClientId,
+		} = await settingsReader()
+		if (accountDeviceClientCert === undefined)
+			throw new Error(
+				`No nRF Cloud account device client certificate configured!`,
+			)
+		if (accountDevicePrivateKey === undefined)
+			throw new Error(`No nRF Cloud account device private key configured!`)
+		if (accountDeviceClientId === undefined)
+			throw new Error(`No nRF Cloud account device client ID configured!`)
+		return {
+			accountDeviceClientCert,
+			accountDevicePrivateKey,
+			accountDeviceClientId,
+		}
+	}
+}
+
+/**
+ * @deprecated
+ */
+export const putAccountDeviceSettings = (args: {
+	ssm: SSMClient
+	stackName: string
+	account: string
+}): ((settings: AccountDeviceSettings) => Promise<void>) => {
+	const settingsWriter = putSSMSettings(args.ssm)({
+		stackName: args.stackName,
+		scope: NRFCLOUD_ACCOUNT_SCOPE,
+		context: nrfCloudAccount(args.account),
+	})
+	return async (settings): Promise<void> => {
+		await Promise.all(
+			Object.entries(settings).map(async ([property, value]) =>
+				settingsWriter({ property, value }),
+			),
+		)
 	}
 }
