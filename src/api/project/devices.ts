@@ -22,7 +22,7 @@ const CreateDevicesResult = Type.Object(
  *
  * POST /long-range/devices/bulk (text/csv)
  *
- * Use `getProjectBulkOpsRequest` to poll the status.
+ * Use `getBulkOpsRequest` to poll the status.
  */
 export const createDevices =
 	(config: ProjectAPIConfig, fetchImplementation?: typeof fetch) =>
