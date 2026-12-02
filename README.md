@@ -48,7 +48,7 @@ import { getProjectAPISettings } from "@hello.nrfcloud.com/nrfcloud-api-helpers/
 import { getDeviceState } from "@hello.nrfcloud.com/nrfcloud-api-helpers/api";
 
 const { apiEndpoint, organizationAuthToken, organizationSlug, projectSlug } =
-  await getProjectAPISettings({ ssm, stackName, account: "nordic" })();
+  await getProjectAPISettings({ ssm, stackName })();
 
 const state = await getDeviceState({
   endpoint: apiEndpoint,
@@ -60,6 +60,9 @@ const state = await getDeviceState({
 
 `getLocationHistory` must be called with the `locationApiEndpoint` as the
 `endpoint`.
+
+The settings are read from SSM parameters under
+`/<stackName>/thirdParty/nordic/`. Only a single nRF Cloud account is supported.
 
 ### Legacy FOTA
 

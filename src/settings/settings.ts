@@ -4,7 +4,12 @@ import {
 	get as getSSMSettings,
 	put as putSSMSettings,
 } from '@bifravst/aws-ssm-settings-helpers'
-import { NRFCLOUD_ACCOUNT_SCOPE, nrfCloudAccount } from './scope.ts'
+
+/**
+ * The settings are stored in SSM under `/<stackName>/thirdParty/nordic/...`.
+ */
+const scope = 'thirdParty'
+const context = 'nordic'
 
 export const defaultApiEndpoint = new URL('https://api.nrfcloud.com')
 export const defaultLocationApiEndpoint = new URL(
@@ -62,19 +67,11 @@ export type LegacyAPISettings = {
 	apiKey: string
 }
 
-const reader = ({
-	ssm,
-	stackName,
-	account,
-}: {
-	ssm: SSMClient
-	stackName: string
-	account: string
-}) =>
+const reader = ({ ssm, stackName }: { ssm: SSMClient; stackName: string }) =>
 	getSSMSettings(ssm)({
 		stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(account),
+		scope,
+		context,
 	})
 
 /**
@@ -84,7 +81,6 @@ const reader = ({
 export const getProjectAPISettings = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): (() => Promise<ProjectAPISettings>) => {
 	const settingsReader = reader(args)
 	return async (): Promise<ProjectAPISettings> =>
@@ -101,7 +97,6 @@ export const getProjectAPISettings = (args: {
 export const getLegacyAPISettings = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): (() => Promise<LegacyAPISettings>) => {
 	const settingsReader = reader(args)
 	return async (): Promise<LegacyAPISettings> => {
@@ -118,7 +113,6 @@ export const getLegacyAPISettings = (args: {
 export const putSetting = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): ((
 	property: keyof Settings,
 	value: string,
@@ -126,8 +120,8 @@ export const putSetting = (args: {
 ) => ReturnType<ReturnType<ReturnType<typeof putSSMSettings>>>) => {
 	const settingsWriter = putSSMSettings(args.ssm)({
 		stackName: args.stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(args.account),
+		scope,
+		context,
 	})
 	return async (property, value, deleteBeforeUpdate) =>
 		settingsWriter({
@@ -140,14 +134,13 @@ export const putSetting = (args: {
 export const deleteSettings = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): ((
 	property: string,
 ) => ReturnType<ReturnType<ReturnType<typeof deleteSSMSettings>>>) => {
 	const settingsDeleter = deleteSSMSettings(args.ssm)({
 		stackName: args.stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(args.account),
+		scope,
+		context,
 	})
 	return async (property) => settingsDeleter({ property })
 }
@@ -200,7 +193,6 @@ export type AccountDeviceSettings = {
 export const getAccountDeviceSettings = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): (() => Promise<AccountDeviceSettings>) => {
 	const settingsReader = reader(args)
 	return async (): Promise<AccountDeviceSettings> => {
@@ -231,12 +223,11 @@ export const getAccountDeviceSettings = (args: {
 export const putAccountDeviceSettings = (args: {
 	ssm: SSMClient
 	stackName: string
-	account: string
 }): ((settings: AccountDeviceSettings) => Promise<void>) => {
 	const settingsWriter = putSSMSettings(args.ssm)({
 		stackName: args.stackName,
-		scope: NRFCLOUD_ACCOUNT_SCOPE,
-		context: nrfCloudAccount(args.account),
+		scope,
+		context,
 	})
 	return async (settings): Promise<void> => {
 		await Promise.all(
