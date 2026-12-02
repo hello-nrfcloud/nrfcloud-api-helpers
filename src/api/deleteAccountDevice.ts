@@ -1,5 +1,12 @@
 import { slashless } from './slashless.ts'
 
+/**
+ * Legacy nRF Cloud API (API key). Used by the MQTT bridge, which connects to
+ * nRF Cloud as the account device. There is no replacement in the
+ * project-scoped API.
+ *
+ * @deprecated
+ */
 export const deleteAccountDevice = async ({
 	apiKey,
 	endpoint,

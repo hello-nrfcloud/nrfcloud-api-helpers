@@ -30,3 +30,49 @@ installed in CI.
 This repo
 [runs TypeScript 6 and 7 side by side](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0),
 [so that eslint works](https://github.com/typescript-eslint/typescript-eslint/issues/10940#issuecomment-4922812181).
+
+## nRF Cloud project API
+
+With the
+[transition of nRF Cloud to Memfault](https://docs.memfault.com/docs/nrfcloud/transition-guide)
+the nRF Cloud REST API is scoped to an organization and project
+(`/v1/organizations/<org>/projects/<project>/...`) and is authenticated using an
+[Organization Auth Token (OAT)](https://docs.memfault.com/docs/platform/organization-auth-tokens).
+
+The helpers in `@hello.nrfcloud.com/nrfcloud-api-helpers/api` (`getDeviceState`,
+`updateDeviceState`, `getLocationHistory`, `createDevices`, `getBulkOpsRequest`,
+`deleteDevice`, `getDevice`, `listDevices`) all take a `ProjectAPIConfig`:
+
+```typescript
+import { getProjectAPISettings } from "@hello.nrfcloud.com/nrfcloud-api-helpers/settings";
+import { getDeviceState } from "@hello.nrfcloud.com/nrfcloud-api-helpers/api";
+
+const { apiEndpoint, organizationAuthToken, organizationSlug, projectSlug } =
+  await getProjectAPISettings({ ssm, stackName, account: "nordic" })();
+
+const state = await getDeviceState({
+  endpoint: apiEndpoint,
+  organizationAuthToken,
+  organizationSlug,
+  projectSlug,
+})("oob-352656108602296");
+```
+
+`getLocationHistory` must be called with the `locationApiEndpoint` as the
+`endpoint`.
+
+### Legacy FOTA
+
+The legacy FOTA endpoints (`getFOTABundles`, `createFOTAJob`, `getFOTAJob`,
+`cancelFOTAJob`) have no replacement in the project API and still use the legacy
+API key (`getLegacyAPISettings`). They will be removed once FOTA has been
+migrated to
+[Memfault OTA](https://docs.memfault.com/docs/nrfcloud/fota-transition).
+
+### Legacy account device
+
+The MQTT bridge connects to nRF Cloud as the account device. The account device
+helpers (`createAccountDevice`, `deleteAccountDevice`, `getAccountInfo`) have no
+replacement in the project API and use the legacy API key
+(`getLegacyAPISettings`). The account device credentials are stored with
+`putAccountDeviceSettings` and read with `getAccountDeviceSettings`.
